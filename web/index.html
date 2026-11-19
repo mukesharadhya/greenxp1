@@ -366,9 +366,10 @@ async function authScreen() {
     <p class="mute">Find your institution by state, city and pincode.</p>
     <label for="f_st">State</label><select id="f_st" onchange="pickInst(1)"></select>
     <div class="row"><span style="flex:1"><label for="f_ci">City</label><select id="f_ci" onchange="pickInst(2)"></select></span>
-      <span style="flex:1"><label for="f_pin">Pincode</label><select id="f_pin" onchange="pickInst(3)"></select></span></div>
+      <span style="flex:1"><label for="f_pin">Pincode</label><input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="Type 6 digits" list="f_pins" oninput="this.value=this.value.replace(/\\D/g,'');pickInst(3)"><datalist id="f_pins"></datalist></span></div>
+    <p id="f_pinmsg" class="mute" style="font-size:.85rem;margin:-.3rem 0 .4rem" hidden></p>
     <label for="col">Institution</label><select id="col"></select>
-    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked"> My institution isn't in the list</label>
+    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
     <div id="ni" hidden>${newInstFields()}</div>
     <label for="nm">Full name</label><input id="nm" autocomplete="name"></div>
   <label for="em">Email</label><input id="em" type="email" autocomplete="email">
@@ -406,18 +407,24 @@ function heroGo(m) {
   $("authcard").scrollIntoView({ behavior: "smooth", block: "center" });
   $(m === "signup" ? "f_st" : "em").focus({ preventScroll: true });
 }
-// Linked sign-up dropdowns: each choice narrows the next (state → city → pincode → institution).
+// Linked sign-up fields: each choice narrows the next (state → city → pincode → institution). The pincode is typed:
+// part of it matches institutions whose pincode starts with those digits, all 6 must match exactly.
 let insts = [];
 function pickInst(changed) {
   const keep = (id, level) => level <= changed ? $(id).value : ""; // keep the changed field and those above it
   const st = keep("f_st", 1), ci = keep("f_ci", 2), pin = keep("f_pin", 3);
-  const inSt = insts.filter(c => !st || c.state === st), inCi = inSt.filter(c => !ci || c.city === ci), inPin = inCi.filter(c => !pin || c.pincode === pin);
+  if (changed < 3) $("f_pin").value = ""; // a new state or city starts the pincode again
+  const inSt = insts.filter(c => !st || c.state === st), inCi = inSt.filter(c => !ci || c.city === ci);
+  const inPin = inCi.filter(c => !pin || (pin.length === 6 ? c.pincode === pin : String(c.pincode || "").startsWith(pin)));
   const uniq = (list, k) => [...new Set(list.map(c => c[k]).filter(Boolean))].sort();
   const fill = (id, all, values, cur, label = v => v) =>
     $(id).innerHTML = `<option value="">${all}</option>` + values.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label(v))}</option>`).join("");
   fill("f_st", "All states", uniq(insts, "state"), st);
   fill("f_ci", "All cities", uniq(inSt, "city"), ci);
-  fill("f_pin", "All pincodes", uniq(inCi, "pincode"), pin);
+  $("f_pins").innerHTML = uniq(inCi, "pincode").map(v => `<option value="${esc(v)}">`).join("");
+  const pm = $("f_pinmsg");
+  pm.hidden = !(pin && !inPin.length);
+  pm.textContent = pin.length === 6 ? "No institution with this pincode yet. Tick “My institution isn’t in the list” below to add yours." : "Keep typing your 6-digit pincode.";
   $("col").innerHTML = `<option value="">${inPin.length ? `Select your institution (${inPin.length})…` : "No institutions match"}</option>` +
     inPin.map(c => `<option value="${c.id}">${esc(c.name)} — ${esc([c.city, c.pincode].filter(Boolean).join(" "))}</option>`).join("");
   if (inPin.length === 1) $("col").value = inPin[0].id;
