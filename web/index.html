@@ -187,6 +187,13 @@ tbody tr:hover:not(.editrow) .fz1,tbody tr:hover:not(.editrow) .fz2{background:v
 .gpsnote{border-color:color-mix(in srgb,#3b82d6 55%,var(--line));background:linear-gradient(150deg,color-mix(in srgb,#3b82d6 12%,var(--card)),var(--card) 70%)}
 .gpsnote p{margin:.3rem 0 0}.gpsnote a{color:var(--prid);font-weight:700}
 .gpstip{font-size:.88rem;border-left:3px solid #3b82d6;padding:.2rem 0 .2rem .6rem;color:var(--mute)}
+/* ---------- Toast ---------- */
+.toast{position:fixed;left:50%;top:84px;z-index:20;transform:translate(-50%,-12px);opacity:0;transition:opacity .25s,transform .25s;
+  max-width:min(92vw,480px);padding:.9rem 1.3rem;border-radius:16px;background:linear-gradient(135deg,#e9a23b,#f2b457);color:#071d18;
+  font:700 1.05rem/1.35 "Bricolage Grotesque",system-ui,sans-serif;text-align:center;box-shadow:0 14px 40px #0634274d;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(max-width:899px){.toast{top:16px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
 /* ---------- FAQ ---------- */
 .faqtopics{display:flex;flex-wrap:wrap;gap:.4rem;margin:.2rem 0 .6rem}
 .faq{padding:0;margin-bottom:.5rem}.faq summary{cursor:pointer;list-style:none;padding:.85rem 2.6rem .85rem 1rem;font-weight:700;position:relative}
@@ -980,7 +987,17 @@ async function doAct(id) {
     }
     const r = await api("/api/submissions", body);
     actSay(id, r.xp ? `🎉 +${r.xp} XP!` : "✅ Sent! XP arrives once an admin approves your photo.");
+    if (r.xp) toast(`Congratulations! You just earned ${r.xp} XP points`);
   } catch (e) { actSay(id, e.message, 1); }
+}
+// A small box that pops up for a moment, e.g. after earning instant XP. role="status" lets screen readers announce it.
+function toast(msg, ms = 2000) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast"; t.setAttribute("role", "status"); t.textContent = "🎉 " + msg;
+  document.body.appendChild(t);
+  void t.offsetWidth; t.classList.add("on"); // a layout read first, so the fade-in always runs
+  setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 300); }, ms);
 }
 // Shows the result inside the activity's card (where the student is looking) and at the top of the page.
 function actSay(id, m, bad) {
