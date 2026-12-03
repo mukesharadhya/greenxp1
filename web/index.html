@@ -370,14 +370,7 @@ async function authScreen() {
   <div class="card l-card" id="authcard"><h3><img src="favicon.png" alt="" style="height:1.4em;vertical-align:-.35em;margin-right:.35rem">Join the green league</h3><p class="mute" style="margin-top:0">Earn your Community Activities Points and Proof of Certificate.</p>
   <div class="row" style="justify-content:flex-start;margin-bottom:.8rem"><button id="m_login" onclick="authMode('login')">Log in</button><button id="m_signup" class="o" onclick="authMode('signup')">Sign up</button></div>
   <div id="su" hidden>
-    <p class="mute">Find your institution by state, city and pincode.</p>
-    <label for="f_st">State</label><select id="f_st" onchange="pickInst(1)"></select>
-    <div class="row"><span style="flex:1"><label for="f_ci">City</label><select id="f_ci" onchange="pickInst(2)"></select></span>
-      <span style="flex:1"><label for="f_pin">Pincode</label><input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="Type 6 digits" list="f_pins" oninput="this.value=this.value.replace(/\\D/g,'');pickInst(3)"><datalist id="f_pins"></datalist></span></div>
-    <p id="f_pinmsg" class="mute" style="font-size:.85rem;margin:-.3rem 0 .4rem" hidden></p>
-    <label for="col">Institution</label><select id="col"></select>
-    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
-    <div id="ni" hidden>${newInstFields()}</div>
+    ${instPicker("Choose your institution. Typing its pincode, or picking a state and city, shortens the list.")}
     <label for="nm">Full name</label><input id="nm" autocomplete="name"></div>
   <label for="em">Email</label><input id="em" type="email" autocomplete="email">
   <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
@@ -471,13 +464,23 @@ async function showCounters() {
 const newInstFields = (v = {}) => `
   <label for="ni_name">Institution name, exactly as on its website</label><input id="ni_name" maxlength="150" value="${esc(v.name)}">
   <div class="row"><span style="flex:1"><label for="ni_city">City</label><input id="ni_city" maxlength="80" value="${esc(v.city)}"></span>
-    <span style="flex:1"><label for="ni_pin">Pincode</label><input id="ni_pin" inputmode="numeric" maxlength="6" placeholder="6 digits" value="${esc(v.pincode)}"></span></div>
+    <span style="flex:1"><label for="ni_pin">Institution pincode</label><input id="ni_pin" inputmode="numeric" maxlength="6" placeholder="6 digits" value="${esc(v.pincode)}"></span></div>
   <label for="ni_web">Institution website (optional)</label><input id="ni_web" type="url" maxlength="200" placeholder="https://" value="${esc(v.website)}">`;
+// The institution picker on sign-up and Edit profile: the institution first, then its pincode, then optional
+// state and city filters. pickInst fills the lists; any of the three narrows the institution list.
+const instPicker = intro => `<p class="mute">${intro}</p>
+    <label for="col">Institution</label><select id="col"></select>
+    <label for="f_pin">Institution pincode</label><input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="Type 6 digits" list="f_pins" oninput="this.value=this.value.replace(/\\D/g,'');pickInst(3)"><datalist id="f_pins"></datalist>
+    <p id="f_pinmsg" class="mute" style="font-size:.85rem;margin:-.3rem 0 .4rem" hidden></p>
+    <div class="row"><span style="flex:1"><label for="f_st">State</label><select id="f_st" onchange="pickInst(1)"></select></span>
+      <span style="flex:1"><label for="f_ci">City</label><select id="f_ci" onchange="pickInst(2)"></select></span></div>
+    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
+    <div id="ni" hidden>${newInstFields()}</div>`;
 function readNewInst() {
   const v = { name: $("ni_name").value.trim(), city: $("ni_city").value.trim(), pincode: $("ni_pin").value.trim(), website: $("ni_web").value.trim() };
   if (v.name.length < 3) return "Enter your institution's name as it appears on its website.";
   if (!v.city) return "Enter your institution's city.";
-  if (!/^[1-9][0-9]{5}$/.test(v.pincode)) return "Enter a valid 6-digit pincode.";
+  if (!/^[1-9][0-9]{5}$/.test(v.pincode)) return "Enter a valid 6-digit institution pincode.";
   return v;
 }
 async function institutionScreen() {
@@ -690,14 +693,7 @@ async function editProfile() {
   const inst = !canChangeInst() ? "" : `<div style="border-bottom:1px solid var(--line);padding-bottom:.8rem;margin-bottom:.8rem">
     <label>Institution</label><p style="margin:.2rem 0 .5rem"><b>${esc(me.college || "Not set")}</b></p>
     <button class="s o" id="ci_open" onclick="$('ci').hidden=false;this.hidden=true;pickInst(0)">Change institution</button>
-    <div id="ci" hidden><p class="mute">You can change this until you pay. Find your institution by state, city and pincode.</p>
-    <label for="f_st">State</label><select id="f_st" onchange="pickInst(1)"></select>
-    <div class="row"><span style="flex:1"><label for="f_ci">City</label><select id="f_ci" onchange="pickInst(2)"></select></span>
-      <span style="flex:1"><label for="f_pin">Pincode</label><input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="Type 6 digits" list="f_pins" oninput="this.value=this.value.replace(/\\D/g,'');pickInst(3)"><datalist id="f_pins"></datalist></span></div>
-    <p id="f_pinmsg" class="mute" style="font-size:.85rem;margin:-.3rem 0 .4rem" hidden></p>
-    <label for="col">Institution</label><select id="col"></select>
-    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
-    <div id="ni" hidden>${newInstFields()}</div>
+    <div id="ci" hidden>${instPicker("You can change this until you pay. Typing the institution's pincode, or picking a state and city, shortens the list.")}
     <p><button class="s o" onclick="$('ci').hidden=true;$('ci_open').hidden=false">Keep ${esc(me.college || "current institution")}</button></p></div></div>`;
   const name = me.role !== "student" ? "" : `<label for="x_nm">Full name</label><input id="x_nm" maxlength="100" autocomplete="name" value="${esc(me.full_name)}">
     <p class="mute" style="font-size:.85rem;margin:-.3rem 0 .8rem">This name appears on your certificates.</p>`;
