@@ -676,7 +676,8 @@ function photoFile() {
   return new Promise(ok => c.toBlob(b => ok(new File([b], "photo.jpg", { type: "image/jpeg" })), "image/jpeg", .9));
 }
 async function saveExtras() {
-  await api("/api/me/extras", { photoPath: PH ? await upload("photos", await photoFile()) : null, linkedinUrl: $("x_li").value.trim() });
+  await api("/api/me/extras", { photoPath: PH ? await upload("photos", await photoFile()) : null, linkedinUrl: $("x_li").value.trim(),
+    ...($("x_nm") ? { fullName: $("x_nm").value.trim() } : {}) });
   PH = null;
 }
 const passport = (url, w = 70) => url ? `<img src="${esc(url)}" alt="Student photo" onclick="zoom(this.src)" style="width:${w}px;height:${w}px;object-fit:cover;border-radius:50%;border:2px solid var(--line);cursor:zoom-in;flex-shrink:0">`
@@ -698,7 +699,9 @@ async function editProfile() {
     <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
     <div id="ni" hidden>${newInstFields()}</div>
     <p><button class="s o" onclick="$('ci').hidden=true;$('ci_open').hidden=false">Keep ${esc(me.college || "current institution")}</button></p></div></div>`;
-  $("app").innerHTML = `<h2>Edit profile</h2><div class="card form">${inst}<div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:.6rem">${passport(me.photo_url, 96)}
+  const name = me.role !== "student" ? "" : `<label for="x_nm">Full name</label><input id="x_nm" maxlength="100" autocomplete="name" value="${esc(me.full_name)}">
+    <p class="mute" style="font-size:.85rem;margin:-.3rem 0 .8rem">This name appears on your certificates.</p>`;
+  $("app").innerHTML = `<h2>Edit profile</h2><div class="card form">${name}${inst}<div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:.6rem">${passport(me.photo_url, 96)}
     <span class="mute">${me.photo_url ? "Choose a new photo below to replace this one." : "Add a photo so your profile feels like you."}</span></div>${extraFields()}
     <p><button id="x_go" onclick="saveEdit()">Save</button> <button class="o" onclick="show('home')">Cancel</button></p><p id="msg"></p></div>`;
 }
@@ -1323,7 +1326,7 @@ const FAQ = [
     ["I didn't get the verification email. What should I do?", "Wait a few minutes and check your Spam or Promotions folder. If it still hasn't arrived, contact us and tell us the email address you used."],
     ["I forgot my password.", "On the log-in page, click <b>Forgot password?</b>. We'll email you a code to set a new one."],
     ["What is my GreenXP registration ID?", "A unique ID (starting with GXP) given to every student. You'll find it on your Home page, and it is printed on your certificates."],
-    ["Can I add my photo and LinkedIn profile?", "Yes. Click <b>Edit profile</b> on your Home page to upload a photo (JPG or PNG), zoom and drag it into place, and add your LinkedIn link. Both are optional. Until you pay, you can also change your institution there. For other corrections, such as your name or USN, contact us."],
+    ["Can I add my photo and LinkedIn profile?", "Yes. Click <b>Edit profile</b> on your Home page to upload a photo (JPG or PNG), zoom and drag it into place, and add your LinkedIn link. Both are optional. You can also correct your name there and, until you pay, your institution. For other corrections, such as your USN, contact us."],
   ]],
   ["Membership and payment", [
     ["Is there a fee?", "Yes, a small yearly membership fee. The amount is shown on the <b>Activate your year</b> screen. It includes XP tracking, your footprint dashboard, leaderboards and your annual certificate."],

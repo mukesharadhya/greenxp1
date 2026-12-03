@@ -187,7 +187,17 @@ app.post("/api/me/extras", auth, approved, wrap(async (req, res) => {
   }
   if (photoPath != null && (typeof photoPath !== "string" || !photoPath.startsWith(req.profile.id + "/") || photoPath.includes("..")))
     return res.status(400).json({ error: "Invalid photo" });
-  await q("update public.profiles set linkedin_url = $2, photo_path = coalesce($3, photo_path) where id = $1", [req.profile.id, linkedin, photoPath ?? null]);
+  // Full name (optional in the request): shown on certificates, so it is kept to plain text and every change is audited.
+  let name = null;
+  if (req.body.fullName != null) {
+    name = String(req.body.fullName).replace(/\s+/g, " ").trim();
+    if (name.length < 2 || name.length > 100 || /[<>{}\[\]\\/@#$%^*=_|~`"0-9]/.test(name))
+      return res.status(400).json({ error: "Enter your full name using letters only (2 to 100 characters)" });
+    if (name === req.profile.full_name) name = null;
+  }
+  await q("update public.profiles set linkedin_url = $2, photo_path = coalesce($3, photo_path), full_name = coalesce($4, full_name) where id = $1",
+    [req.profile.id, linkedin, photoPath ?? null, name]);
+  if (name) await audit(req.profile.id, "change_name", "profile", req.profile.id, { from: req.profile.full_name, to: name });
   res.json({ ok: true });
 }));
 
