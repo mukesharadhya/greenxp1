@@ -681,16 +681,42 @@ async function saveExtras() {
 }
 const passport = (url, w = 70) => url ? `<img src="${esc(url)}" alt="Student photo" onclick="zoom(this.src)" style="width:${w}px;height:${w}px;object-fit:cover;border-radius:50%;border:2px solid var(--line);cursor:zoom-in;flex-shrink:0">`
   : `<span aria-hidden="true" style="width:${w}px;height:${w}px;display:grid;place-items:center;border:2px dashed var(--line);border-radius:50%;font-size:${Math.round(w / 2.6)}px;flex-shrink:0">👤</span>`;
-function editProfile() {
+// Until they pay, students can correct their institution here, with the same state → city → pincode picker as sign-up.
+const canChangeInst = () => me.role === "student" && !member;
+async function editProfile() {
   PH = null;
-  $("app").innerHTML = `<h2>Edit profile</h2><div class="card form"><div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:.6rem">${passport(me.photo_url, 96)}
+  if (canChangeInst() && !insts.length) insts = await pub("/api/public/colleges") || [];
+  const inst = !canChangeInst() ? "" : `<div style="border-bottom:1px solid var(--line);padding-bottom:.8rem;margin-bottom:.8rem">
+    <label>Institution</label><p style="margin:.2rem 0 .5rem"><b>${esc(me.college || "Not set")}</b></p>
+    <button class="s o" id="ci_open" onclick="$('ci').hidden=false;this.hidden=true;pickInst(0)">Change institution</button>
+    <div id="ci" hidden><p class="mute">You can change this until you pay. Find your institution by state, city and pincode.</p>
+    <label for="f_st">State</label><select id="f_st" onchange="pickInst(1)"></select>
+    <div class="row"><span style="flex:1"><label for="f_ci">City</label><select id="f_ci" onchange="pickInst(2)"></select></span>
+      <span style="flex:1"><label for="f_pin">Pincode</label><input id="f_pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="Type 6 digits" list="f_pins" oninput="this.value=this.value.replace(/\\D/g,'');pickInst(3)"><datalist id="f_pins"></datalist></span></div>
+    <p id="f_pinmsg" class="mute" style="font-size:.85rem;margin:-.3rem 0 .4rem" hidden></p>
+    <label for="col">Institution</label><select id="col"></select>
+    <label style="display:flex;gap:.4rem;align-items:center;margin-top:.5rem"><input type="checkbox" id="notlisted" style="width:auto;margin:0" onchange="$('ni').hidden=!this.checked;$('col').disabled=this.checked;if(this.checked&&!$('ni_pin').value)$('ni_pin').value=$('f_pin').value"> My institution isn't in the list</label>
+    <div id="ni" hidden>${newInstFields()}</div>
+    <p><button class="s o" onclick="$('ci').hidden=true;$('ci_open').hidden=false">Keep ${esc(me.college || "current institution")}</button></p></div></div>`;
+  $("app").innerHTML = `<h2>Edit profile</h2><div class="card form">${inst}<div class="row" style="justify-content:flex-start;gap:1rem;margin-bottom:.6rem">${passport(me.photo_url, 96)}
     <span class="mute">${me.photo_url ? "Choose a new photo below to replace this one." : "Add a photo so your profile feels like you."}</span></div>${extraFields()}
     <p><button id="x_go" onclick="saveEdit()">Save</button> <button class="o" onclick="show('home')">Cancel</button></p><p id="msg"></p></div>`;
 }
+// The institution chosen on Edit profile, null if the student isn't changing it, or a message saying what's missing.
+function readInstChange() {
+  if (!$("ci") || $("ci").hidden) return null;
+  if ($("notlisted").checked) return readNewInst();
+  if (!$("col").value) return "Select your institution, or tick “My institution isn't in the list”.";
+  return $("col").value === me.college_id ? null : { collegeId: $("col").value };
+}
 async function saveEdit() {
+  const inst = readInstChange();
+  if (typeof inst === "string") return say(inst, 1);
   $("x_go").disabled = true; say("Saving…");
   try {
+    if (inst) await api("/api/me/institution/change", inst);
     await saveExtras();
+    if (inst) return init(); // a new institution has its own year and fee, so reload everything
     me = { ...(await api("/api/me", null, "GET")).profile, survey: me.survey };
     show("home");
   } catch (e) { say(e.message, 1); $("x_go").disabled = false; }
@@ -1297,7 +1323,7 @@ const FAQ = [
     ["I didn't get the verification email. What should I do?", "Wait a few minutes and check your Spam or Promotions folder. If it still hasn't arrived, contact us and tell us the email address you used."],
     ["I forgot my password.", "On the log-in page, click <b>Forgot password?</b>. We'll email you a code to set a new one."],
     ["What is my GreenXP registration ID?", "A unique ID (starting with GXP) given to every student. You'll find it on your Home page, and it is printed on your certificates."],
-    ["Can I add my photo and LinkedIn profile?", "Yes. Click <b>Edit profile</b> on your Home page to upload a photo (JPG or PNG), zoom and drag it into place, and add your LinkedIn link. Both are optional. For other corrections, such as your name or USN, contact us."],
+    ["Can I add my photo and LinkedIn profile?", "Yes. Click <b>Edit profile</b> on your Home page to upload a photo (JPG or PNG), zoom and drag it into place, and add your LinkedIn link. Both are optional. Until you pay, you can also change your institution there. For other corrections, such as your name or USN, contact us."],
   ]],
   ["Membership and payment", [
     ["Is there a fee?", "Yes, a small yearly membership fee. The amount is shown on the <b>Activate your year</b> screen. It includes XP tracking, your footprint dashboard, leaderboards and your annual certificate."],

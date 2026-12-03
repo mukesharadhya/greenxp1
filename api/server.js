@@ -159,7 +159,8 @@ app.get("/api/me", auth, wrap(async (req, res) => {
     one("select * from public.lifestyle_surveys where user_id = $1", [p.id]),
     y ? one("select 1 from public.memberships where user_id = $1 and academic_year_id = $2 and status in ('active', 'waived') limit 1", [p.id, y.id]) : null,
   ]);
-  res.json({ profile: { ...p, photo_url: await photoUrl(p.photo_path) }, survey, year: y, member: !!member });
+  const college = p.college_id ? (await one("select name from public.colleges where id = $1", [p.college_id]))?.name : null;
+  res.json({ profile: { ...p, college, photo_url: await photoUrl(p.photo_path) }, survey, year: y, member: !!member });
 }));
 
 app.post("/api/me/profile", auth, wrap(async (req, res) => {
@@ -720,29 +721,64 @@ function cleanWebsite(raw) {
     return u.hostname.includes(".") && v.length <= 200 ? u.href : undefined;
   } catch { return undefined; }
 }
-app.post("/api/me/institution", auth, wrap(async (req, res) => {
-  if (req.profile.college_id) return res.json({ ok: true });
+// The institution a student names: by id from the public list, or by name/city/pincode for one that isn't listed
+// (created switched off, as described above). Returns { id } or { error }.
+async function institutionFor(req) {
+  if (req.body.collegeId) {
+    const c = isId(req.body.collegeId) && await one("select id from public.colleges where id = $1 and active", [req.body.collegeId]);
+    return c ? { id: c.id } : { error: "Choose your institution from the list" };
+  }
   const name = String(req.body.name || "").replace(/\s+/g, " ").trim(), city = String(req.body.city || "").trim(), pincode = String(req.body.pincode || "").trim();
   const website = cleanWebsite(req.body.website);
-  if (name.length < 3 || name.length > 150) return res.status(400).json({ error: "Enter your institution's name as it appears on its website" });
-  if (!city || city.length > 80) return res.status(400).json({ error: "Enter your institution's city" });
-  if (!/^[1-9][0-9]{5}$/.test(pincode)) return res.status(400).json({ error: "Pincode must be 6 digits" });
-  if (website === undefined) return res.status(400).json({ error: "That website link doesn't look right" });
+  if (name.length < 3 || name.length > 150) return { error: "Enter your institution's name as it appears on its website" };
+  if (!city || city.length > 80) return { error: "Enter your institution's city" };
+  if (!/^[1-9][0-9]{5}$/.test(pincode)) return { error: "Pincode must be 6 digits" };
+  if (website === undefined) return { error: "That website link doesn't look right" };
   // Someone else may have added it already, under this exact name.
   let college = await collegeNamed(name);
   if (!college) {
     const template = await mainCollege();
-    if (!template) return res.status(503).json({ error: "We can't add institutions right now. Please contact greenxpglobal@gmail.com." });
+    if (!template) return { error: "We can't add institutions right now. Please contact greenxpglobal@gmail.com." };
     try {
       college = await createInstitution(template, { name, city, state: "", pincode, fee: 199 });
       await q("update public.colleges set active = false, website = $2, added_by = $3 where id = $1", [college.id, website, req.user.id]);
       await audit(req.user.id, "add_institution", "college", college.id, { name });
     } catch (e) {
       college = await collegeNamed(name); // two students at the same moment
-      if (!college) return res.status(400).json({ error: userError(e) });
+      if (!college) return { error: userError(e) };
     }
   }
-  await q("update public.profiles set college_id = $2 where id = $1", [req.profile.id, college.id]);
+  return { id: college.id };
+}
+app.post("/api/me/institution", auth, wrap(async (req, res) => {
+  if (req.profile.college_id) return res.json({ ok: true });
+  const c = await institutionFor(req);
+  if (c.error) return res.status(400).json({ error: c.error });
+  await q("update public.profiles set college_id = $2 where id = $1", [req.profile.id, c.id]);
+  res.json({ ok: true });
+}));
+// Edit profile: a student can correct their institution until they pay. Payments and memberships belong to one
+// institution's academic year, so once a payment is sent (or confirmed) the institution stays as it is.
+app.post("/api/me/institution/change", auth, approved, wrap(async (req, res) => {
+  const p = req.profile;
+  if (p.role !== "student") return res.status(400).json({ error: "Only students can change their institution here" });
+  const [paidUp, payment] = await Promise.all([
+    one("select 1 from public.memberships where user_id = $1 and status in ('active', 'waived') limit 1", [p.id]),
+    one("select status from public.payments where user_id = $1 and status in ('submitted', 'paid') order by status = 'paid' desc limit 1", [p.id]),
+  ]);
+  if (paidUp || payment?.status === "paid")
+    return res.status(400).json({ error: "Your institution can't be changed after you've paid. Please contact greenxpglobal@gmail.com." });
+  if (payment)
+    return res.status(400).json({ error: "Your payment is waiting to be checked, so your institution can't be changed now. Please contact greenxpglobal@gmail.com." });
+  const c = await institutionFor(req);
+  if (c.error) return res.status(400).json({ error: c.error });
+  if (c.id === p.college_id) return res.json({ ok: true });
+  try {
+    await q("update public.profiles set college_id = $2 where id = $1", [p.id, c.id]);
+  } catch (e) {
+    return res.status(400).json({ error: e.code === "23505" ? "Your USN is already registered at that institution. Check it, or contact us." : userError(e) });
+  }
+  await audit(p.id, "change_institution", "profile", p.id, { from: p.college_id, to: c.id });
   res.json({ ok: true });
 }));
 
